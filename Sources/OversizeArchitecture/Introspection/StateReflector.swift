@@ -8,6 +8,8 @@ import Foundation
 struct StateReflector {
     static let cycleMarker: JSONValue = "<cycle>"
     static let truncatedMarker: JSONValue = "<truncated>"
+    static let ignoredMarker: JSONValue = "<ignored>"
+    private static let lazyStoragePrefix = "$__lazy_storage_$_"
 
     let maxDepth: Int
 
@@ -87,7 +89,10 @@ struct StateReflector {
                 children.append(contentsOf: level.children)
                 current = level.superclassMirror
             }
-            return .object(fields(of: children, depth: nextDepth, visited: visited.union([identifier])))
+            let ignoredFields = (subject as? any IntrospectableViewState).map { type(of: $0).ignoredSnapshotFields } ?? []
+            return .object(
+                fields(of: children, ignoredFields: ignoredFields, depth: nextDepth, visited: visited.union([identifier]))
+            )
 
         case .struct:
             return .object(fields(of: Array(mirror.children), depth: nextDepth, visited: visited))
@@ -97,20 +102,32 @@ struct StateReflector {
         }
     }
 
-    private func fields(of children: [Mirror.Child], depth: Int, visited: Set<ObjectIdentifier>) -> [String: JSONValue] {
+    private func fields(
+        of children: [Mirror.Child],
+        ignoredFields: Set<String> = [],
+        depth: Int,
+        visited: Set<ObjectIdentifier>
+    ) -> [String: JSONValue] {
         let labels = Set(children.compactMap(\.label))
         var object: [String: JSONValue] = [:]
 
         for (index, child) in children.enumerated() {
             let label = child.label ?? String(index)
             guard !label.hasPrefix("_$") else { continue }
-            object[fieldName(for: label, siblings: labels)] = value(of: child.value, depth: depth, visited: visited)
+            let name = fieldName(for: label, siblings: labels)
+            let isIgnored = ignoredFields.contains(name) || ignoredFields.contains(label)
+            object[name] = isIgnored
+                ? Self.ignoredMarker
+                : value(of: child.value, depth: depth, visited: visited)
         }
 
         return object
     }
 
     private func fieldName(for label: String, siblings: Set<String>) -> String {
+        if label.hasPrefix(Self.lazyStoragePrefix) {
+            return String(label.dropFirst(Self.lazyStoragePrefix.count))
+        }
         guard label.hasPrefix("_"), label.count > 1 else { return label }
         let stripped = String(label.dropFirst())
         return siblings.contains(stripped) ? label : stripped
@@ -147,9 +164,9 @@ struct StateReflector {
         case let value as UInt64:
             integer(value)
         case let value as Double:
-            .double(value)
+            floatingPoint(value)
         case let value as Float:
-            .double(Double(value))
+            floatingPoint(Double(value))
         case let value as Decimal:
             .string(value.description)
         case let value as Date:
@@ -170,12 +187,16 @@ struct StateReflector {
         return .string(String(value))
     }
 
+    private func floatingPoint(_ value: Double) -> JSONValue {
+        value.isFinite ? .double(value) : .string(String(value))
+    }
+
     private func numberScalar(_ number: NSNumber) -> JSONValue {
         if CFGetTypeID(number) == CFBooleanGetTypeID() {
             return .bool(number.boolValue)
         }
         if CFNumberIsFloatType(number) {
-            return .double(number.doubleValue)
+            return floatingPoint(number.doubleValue)
         }
         if String(cString: number.objCType) == "Q" {
             return integer(number.uint64Value)

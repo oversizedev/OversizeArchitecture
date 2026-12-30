@@ -7,10 +7,16 @@ import Foundation
 
 @MainActor
 public protocol IntrospectableViewState: ViewStateProtocol {
+    nonisolated static var ignoredSnapshotFields: Set<String> { get }
+
     func snapshot() -> JSONValue
 }
 
 public extension IntrospectableViewState {
+    nonisolated static var ignoredSnapshotFields: Set<String> {
+        []
+    }
+
     func snapshot() -> JSONValue {
         StateReflector().reflect(self)
     }

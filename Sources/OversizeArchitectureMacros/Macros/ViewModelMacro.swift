@@ -277,6 +277,11 @@ extension String {
         guard !isEmpty else { return self }
         return prefix(1).lowercased() + dropFirst()
     }
+
+    func trimmingBackticks() -> String {
+        guard count > 2, hasPrefix("`"), hasSuffix("`") else { return self }
+        return String(dropFirst().dropLast())
+    }
 }
 
 private extension ViewModelMacro {
@@ -312,8 +317,26 @@ private extension ViewModelMacro {
         return literal.literal.tokenKind == .keyword(.true)
     }
 
-    static func generateIntrospectionMembers(from methods: [FunctionDeclSyntax]) -> [DeclSyntax] {
+    static func generateIntrospectionMembers(from allMethods: [FunctionDeclSyntax]) -> [DeclSyntax] {
+        let methods = allMethods.filter { !$0.attributes.containsAttribute(named: IntrospectionIgnoredMacro.attributeName) }
+        let hasIgnoredMethods = methods.count < allMethods.count
+
         guard !methods.isEmpty else {
+            let encodeMethod: DeclSyntax = hasIgnoredMethods
+                ? """
+                public func encode(to encoder: any Encoder) throws {
+                    throw EncodingError.invalidValue(
+                        self,
+                        EncodingError.Context(codingPath: encoder.codingPath, debugDescription: "Action is ignored by introspection")
+                    )
+                }
+                """
+                : """
+                public func encode(to encoder: any Encoder) throws {
+                    switch self {
+                    }
+                }
+                """
             return [
                 DeclSyntax(
                     """
@@ -331,14 +354,7 @@ private extension ViewModelMacro {
                     }
                     """
                 ),
-                DeclSyntax(
-                    """
-                    public func encode(to encoder: any Encoder) throws {
-                        switch self {
-                        }
-                    }
-                    """
-                )
+                encodeMethod
             ]
         }
 
@@ -366,12 +382,68 @@ private extension ViewModelMacro {
             "}"
         ].joined(separator: "\n")
 
-        return [DeclSyntax("\(raw: body)")]
+        let descriptorsProperty = DeclSyntax("\(raw: body)")
+        guard hasIgnoredMethods else {
+            return [descriptorsProperty]
+        }
+        return [descriptorsProperty] + generateFilteredCoding(allMethods: allMethods)
+    }
+
+    static func generateFilteredCoding(allMethods: [FunctionDeclSyntax]) -> [DeclSyntax] {
+        var cases: [String] = []
+        var decodingCases: [String] = []
+        var encodingCases: [String] = []
+
+        for method in allMethods {
+            let name = method.name.text
+            let parameters = Array(method.signature.parameterClause.parameters)
+
+            guard !method.attributes.containsAttribute(named: IntrospectionIgnoredMacro.attributeName) else {
+                encodingCases += [
+                    "    case .\(name):",
+                    "        throw EncodingError.invalidValue(",
+                    "            self,",
+                    "            EncodingError.Context(codingPath: encoder.codingPath, debugDescription: \"Action is ignored by introspection\")",
+                    "        )"
+                ]
+                continue
+            }
+
+            guard !parameters.isEmpty else {
+                cases.append("    case \(name)")
+                decodingCases += ["    case .\(name):", "        self = .\(name)"]
+                encodingCases += ["    case .\(name):", "        try IntrospectableCases.\(name).encode(to: encoder)"]
+                continue
+            }
+
+            let labels = parameters.map { $0.firstName.text == "_" ? "" : "\($0.firstName.text): " }
+            let types = zip(labels, parameters).map { "\($0)\($1.type.trimmedDescription)" }.joined(separator: ", ")
+            let values = parameters.indices.map { "value\($0)" }.joined(separator: ", ")
+            let arguments = labels.enumerated().map { "\($1)value\($0)" }.joined(separator: ", ")
+
+            cases.append("    case \(name)(\(types))")
+            decodingCases += ["    case let .\(name)(\(values)):", "        self = .\(name)(\(arguments))"]
+            encodingCases += [
+                "    case let .\(name)(\(values)):",
+                "        try IntrospectableCases.\(name)(\(arguments)).encode(to: encoder)"
+            ]
+        }
+
+        let casesDeclaration = (["private enum IntrospectableCases: Codable {"] + cases + ["}"]).joined(separator: "\n")
+        let decodingInitializer = (
+            ["public init(from decoder: any Decoder) throws {", "    switch try IntrospectableCases(from: decoder) {"]
+                + decodingCases + ["    }", "}"]
+        ).joined(separator: "\n")
+        let encodingMethod = (
+            ["public func encode(to encoder: any Encoder) throws {", "    switch self {"]
+                + encodingCases + ["    }", "}"]
+        ).joined(separator: "\n")
+
+        return [casesDeclaration, decodingInitializer, encodingMethod].map { DeclSyntax("\(raw: $0)") }
     }
 
     static func unescapedIdentifier(_ text: String) -> String {
-        guard text.count > 2, text.hasPrefix("`"), text.hasSuffix("`") else { return text }
-        return String(text.dropFirst().dropLast())
+        text.trimmingBackticks()
     }
 
     static func stringLiteral(_ text: String) -> String {
