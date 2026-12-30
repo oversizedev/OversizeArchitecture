@@ -18,7 +18,7 @@ public extension IntrospectableViewState {
     }
 
     func snapshot() -> JSONValue {
-        StateReflector(ignoredFields: Self.ignoredSnapshotFields).reflect(self)
+        StateReflector().reflect(self)
     }
 
     func snapshotJSON() throws -> Data {

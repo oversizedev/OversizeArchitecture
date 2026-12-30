@@ -47,6 +47,18 @@ struct IntrospectionIgnoredTests {
         #expect(fields["token"] == "<ignored>")
     }
 
+    @Test("Nested states and conditional fields hide their values")
+    func nestedAndConditionalFieldsAreHidden() throws {
+        let state = NestedIgnoredFixtureViewState(input: nil)
+
+        let json = try String(decoding: state.snapshotJSON(), as: UTF8.self)
+
+        #expect(!json.contains("secret"))
+        #expect(!json.contains("9876"))
+        #expect(json.contains(#""login":"user""#))
+        #expect(json.contains(#""debugKey":"<ignored>""#))
+    }
+
     @Test("Ignored actions have no descriptors")
     func ignoredActionsHaveNoDescriptors() {
         #expect(IgnoredFixtureViewModel.Action.descriptors.map(\.name) == ["onAppear", "onRename"])

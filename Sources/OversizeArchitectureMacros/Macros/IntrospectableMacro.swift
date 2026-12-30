@@ -21,13 +21,9 @@ public struct IntrospectableMacro: ExtensionMacro {
             throw IntrospectableMacroError.onlyApplicableToClass
         }
 
-        let ignoredFields = declaration.memberBlock.members.compactMap { member -> String? in
-            guard let variable = member.decl.as(VariableDeclSyntax.self),
-                  variable.attributes.containsAttribute(named: IntrospectionIgnoredMacro.attributeName)
-            else {
-                return nil
-            }
-            return propertyName(of: variable)
+        var ignoredFields: [String] = []
+        for field in ignoredFieldNames(in: declaration.memberBlock.members) where !ignoredFields.contains(field) {
+            ignoredFields.append(field)
         }
         let literal = ignoredFields.map { StringLiteralExprSyntax(content: $0).description }.joined(separator: ", ")
         let conformance = protocols.isEmpty ? "" : ": \(protocols.map(\.trimmedDescription).joined(separator: ", "))"
@@ -43,6 +39,23 @@ public struct IntrospectableMacro: ExtensionMacro {
                 """
             )
         ]
+    }
+
+    private static func ignoredFieldNames(in members: MemberBlockItemListSyntax) -> [String] {
+        members.flatMap { member -> [String] in
+            if let conditional = member.decl.as(IfConfigDeclSyntax.self) {
+                return conditional.clauses.flatMap { clause in
+                    clause.elements?.as(MemberBlockItemListSyntax.self).map(ignoredFieldNames) ?? []
+                }
+            }
+            guard let variable = member.decl.as(VariableDeclSyntax.self),
+                  variable.attributes.containsAttribute(named: IntrospectionIgnoredMacro.attributeName),
+                  let name = propertyName(of: variable)
+            else {
+                return []
+            }
+            return [name]
+        }
     }
 
     static func propertyName(of variable: VariableDeclSyntax) -> String? {

@@ -11,11 +11,9 @@ struct StateReflector {
     static let ignoredMarker: JSONValue = "<ignored>"
 
     let maxDepth: Int
-    let ignoredFields: Set<String>
 
-    init(maxDepth: Int = 16, ignoredFields: Set<String> = []) {
+    init(maxDepth: Int = 16) {
         self.maxDepth = maxDepth
-        self.ignoredFields = ignoredFields
     }
 
     func reflect(_ subject: Any) -> JSONValue {
@@ -90,7 +88,10 @@ struct StateReflector {
                 children.append(contentsOf: level.children)
                 current = level.superclassMirror
             }
-            return .object(fields(of: children, depth: nextDepth, visited: visited.union([identifier])))
+            let ignoredFields = (subject as? any IntrospectableViewState).map { type(of: $0).ignoredSnapshotFields } ?? []
+            return .object(
+                fields(of: children, ignoredFields: ignoredFields, depth: nextDepth, visited: visited.union([identifier]))
+            )
 
         case .struct:
             return .object(fields(of: Array(mirror.children), depth: nextDepth, visited: visited))
@@ -100,16 +101,20 @@ struct StateReflector {
         }
     }
 
-    private func fields(of children: [Mirror.Child], depth: Int, visited: Set<ObjectIdentifier>) -> [String: JSONValue] {
+    private func fields(
+        of children: [Mirror.Child],
+        ignoredFields: Set<String> = [],
+        depth: Int,
+        visited: Set<ObjectIdentifier>
+    ) -> [String: JSONValue] {
         let labels = Set(children.compactMap(\.label))
-        let isRoot = depth == 1
         var object: [String: JSONValue] = [:]
 
         for (index, child) in children.enumerated() {
             let label = child.label ?? String(index)
             guard !label.hasPrefix("_$") else { continue }
             let name = fieldName(for: label, siblings: labels)
-            let isIgnored = isRoot && (ignoredFields.contains(name) || ignoredFields.contains(label))
+            let isIgnored = ignoredFields.contains(name) || ignoredFields.contains(label)
             object[name] = isIgnored
                 ? Self.ignoredMarker
                 : value(of: child.value, depth: depth, visited: visited)

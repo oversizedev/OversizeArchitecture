@@ -26,3 +26,17 @@ final class IgnoredFixtureViewState: ViewStateProtocol {
 
     init(input _: Void?) {}
 }
+
+@Introspectable
+@Observable
+final class NestedIgnoredFixtureViewState: ViewStateProtocol {
+    var child = IgnoredFixtureViewState(input: nil)
+    var children = [IgnoredFixtureViewState(input: nil)]
+    #if DEBUG
+    @IntrospectionIgnored var debugKey = "debug-secret"
+    #else
+    @IntrospectionIgnored var debugKey = "release-secret"
+    #endif
+
+    init(input _: Void?) {}
+}
