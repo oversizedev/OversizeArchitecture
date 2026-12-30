@@ -8,11 +8,14 @@ import Foundation
 struct StateReflector {
     static let cycleMarker: JSONValue = "<cycle>"
     static let truncatedMarker: JSONValue = "<truncated>"
+    static let ignoredMarker: JSONValue = "<ignored>"
 
     let maxDepth: Int
+    let ignoredFields: Set<String>
 
-    init(maxDepth: Int = 16) {
+    init(maxDepth: Int = 16, ignoredFields: Set<String> = []) {
         self.maxDepth = maxDepth
+        self.ignoredFields = ignoredFields
     }
 
     func reflect(_ subject: Any) -> JSONValue {
@@ -99,12 +102,17 @@ struct StateReflector {
 
     private func fields(of children: [Mirror.Child], depth: Int, visited: Set<ObjectIdentifier>) -> [String: JSONValue] {
         let labels = Set(children.compactMap(\.label))
+        let isRoot = depth == 1
         var object: [String: JSONValue] = [:]
 
         for (index, child) in children.enumerated() {
             let label = child.label ?? String(index)
             guard !label.hasPrefix("_$") else { continue }
-            object[fieldName(for: label, siblings: labels)] = value(of: child.value, depth: depth, visited: visited)
+            let name = fieldName(for: label, siblings: labels)
+            let isIgnored = isRoot && (ignoredFields.contains(name) || ignoredFields.contains(label))
+            object[name] = isIgnored
+                ? Self.ignoredMarker
+                : value(of: child.value, depth: depth, visited: visited)
         }
 
         return object
@@ -147,9 +155,9 @@ struct StateReflector {
         case let value as UInt64:
             integer(value)
         case let value as Double:
-            .double(value)
+            floatingPoint(value)
         case let value as Float:
-            .double(Double(value))
+            floatingPoint(Double(value))
         case let value as Decimal:
             .string(value.description)
         case let value as Date:
@@ -170,12 +178,16 @@ struct StateReflector {
         return .string(String(value))
     }
 
+    private func floatingPoint(_ value: Double) -> JSONValue {
+        value.isFinite ? .double(value) : .string(String(value))
+    }
+
     private func numberScalar(_ number: NSNumber) -> JSONValue {
         if CFGetTypeID(number) == CFBooleanGetTypeID() {
             return .bool(number.boolValue)
         }
         if CFNumberIsFloatType(number) {
-            return .double(number.doubleValue)
+            return floatingPoint(number.doubleValue)
         }
         if String(cString: number.objCType) == "Q" {
             return integer(number.uint64Value)

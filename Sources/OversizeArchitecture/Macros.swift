@@ -12,3 +12,9 @@ public macro View(module: Any.Type) = #externalMacro(module: "OversizeArchitectu
 
 @attached(member, names: named(Input), named(Output), named(ViewState), named(ViewModel), named(ViewScene))
 public macro Module(prefix: String? = nil) = #externalMacro(module: "OversizeArchitectureMacros", type: "ModuleMacro")
+
+@attached(extension, conformances: IntrospectableViewState, names: named(ignoredSnapshotFields))
+public macro Introspectable() = #externalMacro(module: "OversizeArchitectureMacros", type: "IntrospectableMacro")
+
+@attached(peer)
+public macro IntrospectionIgnored() = #externalMacro(module: "OversizeArchitectureMacros", type: "IntrospectionIgnoredMacro")

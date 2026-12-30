@@ -356,7 +356,7 @@ NoteDetail.buildCached(cacheKey: note.id.uuidString, input: NoteDetailInput(note
 
 ## Sending Actions
 
-`Reducer` is `@MainActor`. For an `actor` ViewModel or one isolated to a global actor such as `@MainActor`, actions enter the ViewModel in the order they are sent. A long action does not block the next one: once it suspends at an `await`, the following actions run, as usual for actor reentrancy. A nonisolated `Sendable` class runs `handleAction` on the concurrent executor, so its actions have no ordering guarantee; use an actor when order matters.
+`Reducer` is `@MainActor`. For an `actor` ViewModel or one isolated to a global actor such as `@MainActor`, actions sent with the same task priority enter the ViewModel in the order they are sent. Each call runs in its own task, so an action sent from a higher-priority task can get ahead; when the order must hold, send the actions one after another with `await reducer.send(...)`. A long action does not block the next one: once it suspends at an `await`, the following actions run, as usual for actor reentrancy. A nonisolated `Sendable` class runs `handleAction` on the concurrent executor, so its actions have no ordering guarantee; use an actor when order matters.
 
 ```swift
 reducer(.onTapSave)                      // fire and forget, returns the Task
@@ -418,7 +418,14 @@ The generated `Action` then conforms to `IntrospectableAction` (`Codable`). It u
 {"onRename":{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","title":"Groceries"}}
 ```
 
-Unlabeled parameters use `_<position>` keys. Every parameter type must be `Codable`, otherwise the ViewModel does not compile. Keep `introspectable` off for view models that take callbacks or other non-Codable values.
+Unlabeled parameters use `_<position>` keys. Every parameter type must be `Codable`, otherwise the ViewModel does not compile. Mark an action that takes a callback, a `Result` or another non-Codable value with `@IntrospectionIgnored`:
+
+```swift
+@IntrospectionIgnored
+func onImport(_ result: Result<[URL], any Error>) async { ... }
+```
+
+The view still sends it as usual, but it is missing from `Action.descriptors` and cannot be sent as JSON.
 
 `Action.descriptors` lists the available actions with their parameter labels, coding keys and types as written in source:
 
@@ -444,9 +451,20 @@ The default snapshot reflects stored properties with `Mirror`:
 - Computed properties are not included, private stored properties are.
 - `Date` becomes an ISO 8601 string, `URL`, `UUID` and `Decimal` become strings.
 - Enums become `"case"` or `{"case": payload}`.
+- `NaN` and infinity become the strings `"nan"`, `"inf"` and `"-inf"`.
 - Reference cycles become `"<cycle>"` and nesting deeper than 16 levels becomes `"<truncated>"`.
 
-Implement `snapshot()` yourself when you need a stable or redacted shape.
+Mark passwords, keys, PIN codes and other secrets with `@IntrospectionIgnored`. The class needs `@Introspectable`, which adds the `IntrospectableViewState` conformance. The snapshot then shows `"<ignored>"` instead of the value:
+
+```swift
+@Introspectable
+@Observable
+public final class AuthViewState: ViewStateProtocol {
+    @IntrospectionIgnored public var privateKey: String = ""
+}
+```
+
+Without `@Introspectable` on the class the attribute does not compile. To hide a secret inside a nested struct, mark the property that holds the struct. Implement `snapshot()` yourself when you need a different shape.
 
 ### Sending JSON
 
