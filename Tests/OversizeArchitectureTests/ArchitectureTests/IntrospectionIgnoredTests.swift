@@ -59,6 +59,17 @@ struct IntrospectionIgnoredTests {
         #expect(json.contains(#""debugKey":"<ignored>""#))
     }
 
+    @Test("Lazy properties keep their names and hide ignored values")
+    func lazyFieldsAreHidden() {
+        let state = LazyIgnoredFixtureViewState(input: nil)
+        #expect(state.snapshot() == ["login": nil, "password": "<ignored>"])
+
+        _ = state.login
+        _ = state.password
+
+        #expect(state.snapshot() == ["login": "user", "password": "<ignored>"])
+    }
+
     @Test("Ignored actions have no descriptors")
     func ignoredActionsHaveNoDescriptors() {
         #expect(IgnoredFixtureViewModel.Action.descriptors.map(\.name) == ["onAppear", "onRename"])

@@ -28,6 +28,14 @@ final class IgnoredFixtureViewState: ViewStateProtocol {
 }
 
 @Introspectable
+final class LazyIgnoredFixtureViewState: ViewStateProtocol {
+    lazy var login = "user"
+    @IntrospectionIgnored lazy var password = "lazy-secret"
+
+    init(input _: Void?) {}
+}
+
+@Introspectable
 @Observable
 final class NestedIgnoredFixtureViewState: ViewStateProtocol {
     var child = IgnoredFixtureViewState(input: nil)

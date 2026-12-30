@@ -9,6 +9,7 @@ struct StateReflector {
     static let cycleMarker: JSONValue = "<cycle>"
     static let truncatedMarker: JSONValue = "<truncated>"
     static let ignoredMarker: JSONValue = "<ignored>"
+    private static let lazyStoragePrefix = "$__lazy_storage_$_"
 
     let maxDepth: Int
 
@@ -124,6 +125,9 @@ struct StateReflector {
     }
 
     private func fieldName(for label: String, siblings: Set<String>) -> String {
+        if label.hasPrefix(Self.lazyStoragePrefix) {
+            return String(label.dropFirst(Self.lazyStoragePrefix.count))
+        }
         guard label.hasPrefix("_"), label.count > 1 else { return label }
         let stripped = String(label.dropFirst())
         return siblings.contains(stripped) ? label : stripped
