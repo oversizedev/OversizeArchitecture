@@ -48,6 +48,16 @@ struct IntrospectionTests {
         #expect(item == "item")
     }
 
+    @Test("Data is rendered as its size at any length")
+    func dataIsRenderedAsSize() {
+        let reflector = StateReflector()
+
+        #expect(reflector.reflect(Data()) == "<0 bytes>")
+        #expect(reflector.reflect(Data([201, 202, 203])) == "<3 bytes>")
+        #expect(reflector.reflect(["file": Data(count: 4096)]) == ["file": "<4096 bytes>"])
+        #expect(reflector.reflect(Data([1, 2, 3]).dropFirst()) == "<2 bytes>")
+    }
+
     @Test("Actions round-trip through JSON")
     func actionsRoundTripThroughJSON() throws {
         let encoder = JSONEncoder()

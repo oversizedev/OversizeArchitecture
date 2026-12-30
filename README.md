@@ -450,6 +450,7 @@ The default snapshot reflects stored properties with `Mirror`:
 - Observation's `_` prefix and registrar are removed.
 - Computed properties are not included, private stored properties are.
 - `Date` becomes an ISO 8601 string, `URL`, `UUID` and `Decimal` become strings.
+- `Data` becomes its size, for example `"<3 bytes>"`; the contents are never written.
 - Enums become `"case"` or `{"case": payload}`.
 - `NaN` and infinity become the strings `"nan"`, `"inf"` and `"-inf"`.
 - Reference cycles become `"<cycle>"` and nesting deeper than 16 levels becomes `"<truncated>"`.

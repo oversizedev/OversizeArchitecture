@@ -175,6 +175,8 @@ struct StateReflector {
             .string(value.absoluteString)
         case let value as UUID:
             .string(value.uuidString)
+        case let value as Data:
+            .string("<\(value.count) bytes>")
         default:
             nil
         }
