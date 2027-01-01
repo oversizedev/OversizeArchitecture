@@ -391,6 +391,14 @@ struct NoteListTests {
 
 `send` runs the actions one after another and waits for each of them to finish.
 
+Work that an action leaves in its own `Task`, such as a reload started from an output `Callback`, can finish after `send` returns. Wait for the state it produces:
+
+```swift
+try await host.wait(for: "the list is reloaded") { $0.notes.count == 2 }
+```
+
+The state is checked every few milliseconds. After 2 seconds (change it with `timeout:`) the call throws `ModuleTestHostTimeout` with the module name and the expectation.
+
 ---
 
 ## Introspection
