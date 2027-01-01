@@ -51,4 +51,52 @@ struct ModuleTestHostTests {
         }
         #expect(received == [7, 8])
     }
+
+    @Test("Waits for a state change made after send returns")
+    func waitsForLateStateChange() async throws {
+        let host = ModuleTestHost<ActionLog>()
+        let reducer = host.reducer
+        let update = Task {
+            try await Task.sleep(for: .milliseconds(50))
+            await reducer.send(.onRecord(1))
+        }
+
+        try await host.wait(for: "the record appears", timeout: .seconds(10)) { $0.entries == ["record-1"] }
+        try await update.value
+
+        #expect(host.state.entries == ["record-1"])
+    }
+
+    @Test("Returns at once when the state already matches")
+    func returnsWhenStateAlreadyMatches() async throws {
+        let host = ModuleTestHost<ActionLog>()
+
+        try await host.wait(for: "the log is empty", timeout: .zero) { $0.entries.isEmpty }
+    }
+
+    @Test("Names the module and the expectation on timeout")
+    func reportsTimeout() async {
+        let host = ModuleTestHost<ActionLog>()
+
+        await #expect(throws: ModuleTestHostTimeout(
+            module: "ActionLog",
+            expectation: "the record appears",
+            timeout: .milliseconds(20)
+        )) {
+            try await host.wait(for: "the record appears", timeout: .milliseconds(20)) { !$0.entries.isEmpty }
+        }
+    }
+
+    @Test("Stops waiting when the task is cancelled")
+    func stopsWaitingOnCancellation() async {
+        let host = ModuleTestHost<ActionLog>()
+        let waiting = Task {
+            try await host.wait(for: "the record appears", timeout: .seconds(30)) { !$0.entries.isEmpty }
+        }
+        waiting.cancel()
+
+        await #expect(throws: CancellationError.self) {
+            try await waiting.value
+        }
+    }
 }

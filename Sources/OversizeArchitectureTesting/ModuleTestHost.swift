@@ -26,6 +26,28 @@ public final class ModuleTestHost<Module: ModuleProtocol> {
     }
 }
 
+// MARK: - Waiting
+
+public extension ModuleTestHost {
+    func wait(
+        for expectation: String,
+        timeout: Duration = .seconds(2),
+        until condition: (Module.ViewState) -> Bool
+    ) async throws {
+        let deadline = ContinuousClock.now.advanced(by: timeout)
+        while !condition(state) {
+            guard ContinuousClock.now < deadline else {
+                throw ModuleTestHostTimeout(
+                    module: String(describing: Module.self),
+                    expectation: expectation,
+                    timeout: timeout
+                )
+            }
+            try await Task.sleep(for: .milliseconds(5))
+        }
+    }
+}
+
 // MARK: - Registry
 
 public extension ModuleTestHost {
